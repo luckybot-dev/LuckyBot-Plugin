@@ -18,6 +18,7 @@ src/
 ├── tavern/           Tavern webhook protocol (HMAC verification, routing, dedupe, scenes)
 ├── web/              Web search & fetch plugin (tavily, exa, jina, microsoft grounding)
 ├── redact/           Secret redaction for model-bound text (rules ported from magpie, MIT)
+├── shop/             Central-bank v2 merchant plugin (shop, products, orders, event poller, proposals)
 ├── games/
 │   ├── types.ts      Game module interface (choices path + legacy actions)
 │   ├── liars-bar/    Liar's Bar logic (classic/devil/chaos, fallback, events, notes)
@@ -39,6 +40,16 @@ The repository includes the `tavern` plugin implementing the dealer webhook prot
 
 ### 3. Redact (`redact`)
 Contributes `redactText` (and the shadow companion `inspectText`) so core strips API keys, tokens, private keys, URL/connection-string passwords, secret assignments, seed phrases, bank cards and CN resident IDs from everything sent to a model. Configured under `plugins.redact.mode` (`off` | `shadow` | `enforce`, default `off`). Spans such as Feishu ids, message aliases, UUIDs, git SHAs and chatlog tag attributes are protected and never changed. The rules are derived from [magpie](https://github.com/yetone/magpie); see `NOTICE`.
+
+### 4. Central-Bank Shop (`shop`)
+Provides optional virtual shop tools against Central Bank `/v2` (`shop_guide`, `shop_get`, `shop_create`, `shop_update`, `shop_list_products`, `shop_put_product`, `shop_open_order`, `shop_check_order`, `shop_mark_fulfilled`, `shop_cancel_order`). Enabling the plugin does not open a shop; shops are tracked per chat (a chat may have none, one, or any number of shops), and `chats.<id>.plugins.shop.defaultShopId` can optionally select a default shop for that chat. Polls `/v2/shops/events` across all known shops and publishes plain-text payment notices (wrapped by core as `<plugin-event plugin="shop">`) to the chat that opened the order, else the chat that owns the shop, else `notifyChatIds`, after verifying `/v2/orders/merchant`. Active order handling enters the `shop.counter` scene with a per-chat note of open and paid-unfulfilled orders; the full operating guide loads on demand via `shop_guide` (reading `shop-guide.md` in the plugin storage dir if present, otherwise the built-in default).
+
+- **Product images (`/图片` flow)**: Product image IDs come from the central bank bot's own DM flow—a shop owner or operator DMs the image to the bank bot with `/图片 <店铺ID>` to obtain an `image_id` for `shop_put_product` (or sets `active: false` while drafting). The bank's payment card already displays the product image when a customer sends `/付款 <payment_code>`.
+- **Money and governance tools default off**: Plugins cannot see trusted maintainers, and any group member can try to talk the bot into calling exposed tools. Therefore:
+  - `plugins.shop.allowMoneyTools` (default `false`): must be set to `true` to expose `shop_refund_order` and `shop_fund`.
+  - `plugins.shop.allowProposals` (default `false`): must be set to `true` to expose governance proposal tools (`shop_list_pending_proposals`, `shop_get_proposal`, `shop_create_proposal`, `shop_confirm_proposal`) and proposal notifications.
+- **Separate credential**: `plugins.shop.bankToken` (`cb_...`) is issued by the Central Bank and is **not** the same value as `plugins.tavern.secret`.
+- **Feishu merchant key enrollment**: Run `pnpm shop:enroll prepare --account b:<bot>` to generate a local `claim_secret` and the `!领商户钥 ...` command to send via native `@` to the bank bot, then run `pnpm shop:enroll redeem --bank-url <url> --account b:<bot> --claim-secret <secret>` within 5 minutes.
 
 ### Reverse Proxy & Path Notice
 
