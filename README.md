@@ -18,6 +18,7 @@ src/
 ├── tavern/           Tavern webhook protocol (HMAC verification, routing, dedupe, scenes)
 ├── web/              Web search & fetch plugin (tavily, exa, jina, microsoft grounding)
 ├── redact/           Secret redaction for model-bound text (rules ported from magpie, MIT)
+├── shop/             Central-bank v2 merchant plugin (shop, products, orders, event poller, proposals)
 ├── games/
 │   ├── types.ts      Game module interface (choices path + legacy actions)
 │   ├── liars-bar/    Liar's Bar logic (classic/devil/chaos, fallback, events, notes)
@@ -39,6 +40,12 @@ The repository includes the `tavern` plugin implementing the dealer webhook prot
 
 ### 3. Redact (`redact`)
 Contributes `redactText` (and the shadow companion `inspectText`) so core strips API keys, tokens, private keys, URL/connection-string passwords, secret assignments, seed phrases, bank cards and CN resident IDs from everything sent to a model. Configured under `plugins.redact.mode` (`off` | `shadow` | `enforce`, default `off`). Spans such as Feishu ids, message aliases, UUIDs, git SHAs and chatlog tag attributes are protected and never changed. The rules are derived from [magpie](https://github.com/yetone/magpie); see `NOTICE`.
+
+### 4. Central-Bank Shop (`shop`)
+Provides autonomous virtual shop management against Central Bank `/v2` (`shop_get`, `shop_create`, `shop_update`, `shop_list_products`, `shop_upload_image`, `shop_put_product`, `shop_open_order`, `shop_check_order`, `shop_mark_fulfilled`, `shop_cancel_order`, `shop_refund_order`, `shop_fund`, plus proposal tools when `allowProposals` is enabled). Polls `/v2/shops/events` and publishes `<plugin-event plugin="shop" kind="order.paid">` notifications after verifying `/v2/orders/merchant`.
+
+- **Separate credential**: `plugins.shop.bankToken` (`cb_...`) is issued by the Central Bank and is **not** the same value as `plugins.tavern.secret`.
+- **Feishu merchant key enrollment**: Run `pnpm shop:enroll prepare --account b:<bot>` to generate a local `claim_secret` and the `!领商户钥 ...` command to send via native `@` to the bank bot, then run `pnpm shop:enroll redeem --bank-url <url> --account b:<bot> --claim-secret <secret>` within 5 minutes.
 
 ### Reverse Proxy & Path Notice
 

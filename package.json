@@ -6,7 +6,8 @@
   "main": "src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "shop:enroll": "node scripts/enroll-merchant.mjs"
   },
   "peerDependencies": {
     "valibot": "^1.2.0"
