@@ -45,11 +45,11 @@ export const ShopConfigSchema = v.pipe(
     bankBaseUrl: v.optional(v.pipe(v.string(), v.trim()), ''),
     bankToken: v.optional(v.string(), ''),
     caCertPath: v.optional(v.pipe(v.string(), v.trim())),
-    defaultShopId: v.optional(v.pipe(v.string(), v.trim())),
     notifyChatIds: v.optional(v.array(v.pipe(v.string(), v.nonEmpty())), []),
     pollIntervalMs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(5_000), v.maxValue(3_600_000)), 15_000),
     requestTimeoutMs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1_000), v.maxValue(60_000)), 10_000),
-    allowProposals: v.optional(v.boolean(), true),
+    allowMoneyTools: v.optional(v.boolean(), false),
+    allowProposals: v.optional(v.boolean(), false),
     allowInsecureLocalSandbox: v.optional(v.boolean(), false),
   }),
   v.check(conf => {
@@ -64,6 +64,13 @@ export const ShopConfigSchema = v.pipe(
 );
 
 export type ShopPluginConfig = v.InferOutput<typeof ShopConfigSchema>;
+
+export const ShopChatConfigSchema = v.object({
+  enabled: v.optional(v.boolean()),
+  defaultShopId: v.optional(v.pipe(v.string(), v.trim())),
+});
+
+export type ShopChatConfig = v.InferOutput<typeof ShopChatConfigSchema>;
 
 export interface ShopMember {
   account: string;

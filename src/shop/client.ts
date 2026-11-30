@@ -29,6 +29,7 @@ export class BankClientError extends Error {
 
 export interface BankTransportOptions {
   token?: string;
+  ca?: string;
   caCertPath?: string;
   timeoutMs?: number;
   attempts?: number;
@@ -39,6 +40,7 @@ export interface BankRequestOptions {
   payload?: Record<string, unknown>;
   query?: Record<string, string | number | undefined>;
   idempotencyKey?: string;
+  signal?: AbortSignal;
 }
 
 function assertIdempotencyKey(key: string): void {
@@ -54,8 +56,13 @@ function sendOnce(
   body: string | undefined,
   ca: string | undefined,
   timeoutMs: number,
+  signal?: AbortSignal,
 ): Promise<{ status: number; raw: Buffer }> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new BankClientError('request_aborted'));
+      return;
+    }
     const isHttps = url.protocol === 'https:';
     const requester = isHttps ? https.request : http.request;
     const req = requester(
@@ -65,6 +72,7 @@ function sendOnce(
         headers,
         timeout: timeoutMs,
         ...(isHttps && ca ? { ca } : {}),
+        ...(signal ? { signal } : {}),
       },
       res => {
         const status = res.statusCode ?? 0;
@@ -95,7 +103,13 @@ function sendOnce(
     req.on('timeout', () => {
       req.destroy(new Error('Request timed out'));
     });
-    req.on('error', reject);
+    req.on('error', error => {
+      if (signal?.aborted) {
+        reject(new BankClientError('request_aborted'));
+        return;
+      }
+      reject(error);
+    });
     if (body !== undefined) req.write(body, 'utf8');
     req.end();
   });
@@ -144,15 +158,19 @@ export async function requestBank<T>(
     }
   }
 
-  const ca = transportOpts.caCertPath ? readFileSync(transportOpts.caCertPath, 'utf8') : undefined;
+  const ca = transportOpts.ca ?? (transportOpts.caCertPath ? readFileSync(transportOpts.caCertPath, 'utf8') : undefined);
 
   for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (reqOpts.signal?.aborted) {
+      throw new BankClientError('request_aborted');
+    }
     let status: number;
     let raw: Buffer;
     try {
-      ({ status, raw } = await sendOnce(url, method, headers, body, ca, timeoutMs));
+      ({ status, raw } = await sendOnce(url, method, headers, body, ca, timeoutMs, reqOpts.signal));
     } catch (error) {
       if (error instanceof BankClientError) throw error;
+      if (reqOpts.signal?.aborted) throw new BankClientError('request_aborted');
       if (attempt + 1 < attempts) continue;
       throw new BankClientError('transport_unavailable');
     }
@@ -196,16 +214,19 @@ export class BankClient {
       throw new Error('A bound cb_ bot credential is required');
     }
     this.baseUrl = validateBankOrigin(baseUrl, options.allowInsecureLocalSandbox);
-    this.transport = { ...options, token };
+    const { caCertPath, ...rest } = options;
+    const ca = options.ca ?? (caCertPath ? readFileSync(caCertPath, 'utf8') : undefined);
+    this.transport = { ...rest, ...(ca !== undefined ? { ca } : {}), token };
   }
 
-  healthz(): Promise<{ ok: boolean; mode: string }> {
-    return requestBank(this.baseUrl, 'GET', '/healthz', {}, { ...this.transport, token: undefined });
+  healthz(signal?: AbortSignal): Promise<{ ok: boolean; mode: string }> {
+    return requestBank(this.baseUrl, 'GET', '/healthz', { signal }, { ...this.transport, token: undefined });
   }
 
   createShop(
     params: { name: string; category?: string },
     idempotencyKey: string,
+    signal?: AbortSignal,
   ): Promise<{ shop_id: string; account: string; name: string; version: number }> {
     return requestBank(
       this.baseUrl,
@@ -217,30 +238,38 @@ export class BankClient {
           ...(params.category !== undefined ? { category: params.category } : {}),
         },
         idempotencyKey,
+        signal,
       },
       this.transport,
     );
   }
 
-  getShop(shopId: string): Promise<ShopInfo> {
-    return requestBank(this.baseUrl, 'POST', 'shops/get', { payload: { shop_id: shopId } }, this.transport);
+  getShop(shopId: string, signal?: AbortSignal): Promise<ShopInfo> {
+    return requestBank(this.baseUrl, 'POST', 'shops/get', { payload: { shop_id: shopId }, signal }, this.transport);
   }
 
   updateShop(
     params: { shop_id: string; name?: string; category?: string; state?: 'open' | 'paused' },
     idempotencyKey: string,
+    signal?: AbortSignal,
   ): Promise<{ shop_id: string; version: number }> {
     return requestBank(
       this.baseUrl,
       'POST',
       'shops/update',
-      { payload: params, idempotencyKey },
+      { payload: params, idempotencyKey, signal },
       this.transport,
     );
   }
 
-  listProducts(shopId: string): Promise<ShopProduct[]> {
-    return requestBank(this.baseUrl, 'POST', 'shops/products/list', { payload: { shop_id: shopId } }, this.transport);
+  listProducts(shopId: string, signal?: AbortSignal): Promise<ShopProduct[]> {
+    return requestBank(
+      this.baseUrl,
+      'POST',
+      'shops/products/list',
+      { payload: { shop_id: shopId }, signal },
+      this.transport,
+    );
   }
 
   putProduct(
@@ -256,29 +285,31 @@ export class BankClient {
       active?: boolean;
     },
     idempotencyKey: string,
+    signal?: AbortSignal,
   ): Promise<{ shop_id: string; product_id: string }> {
     return requestBank(
       this.baseUrl,
       'POST',
       'shops/products/put',
-      { payload: params, idempotencyKey },
+      { payload: params, idempotencyKey, signal },
       this.transport,
     );
   }
 
-  shopEvents(params: { shop_id: string; after?: number; limit?: number }): Promise<ShopEvent[]> {
-    return requestBank(this.baseUrl, 'POST', 'shops/events', { payload: params }, this.transport);
+  shopEvents(params: { shop_id: string; after?: number; limit?: number }, signal?: AbortSignal): Promise<ShopEvent[]> {
+    return requestBank(this.baseUrl, 'POST', 'shops/events', { payload: params, signal }, this.transport);
   }
 
   uploadAsset(
     params: { shop_id: string; image_base64: string },
     idempotencyKey: string,
+    signal?: AbortSignal,
   ): Promise<{ image_id: string; sha256: string; width: number; height: number; bytes: number }> {
     return requestBank(
       this.baseUrl,
       'POST',
       'assets/upload',
-      { payload: params, idempotencyKey },
+      { payload: params, idempotencyKey, signal },
       this.transport,
     );
   }
@@ -292,26 +323,37 @@ export class BankClient {
       expires_minutes?: number;
     },
     idempotencyKey: string,
+    signal?: AbortSignal,
   ): Promise<{ order_id: string; payment_code: string; amount: number; expires: number }> {
     return requestBank(
       this.baseUrl,
       'POST',
       'orders/open',
-      { payload: params, idempotencyKey },
+      { payload: params, idempotencyKey, signal },
       this.transport,
     );
   }
 
-  merchantOrder(orderId: string): Promise<MerchantOrder> {
-    return requestBank(this.baseUrl, 'POST', 'orders/merchant', { payload: { order_id: orderId } }, this.transport);
+  merchantOrder(orderId: string, signal?: AbortSignal): Promise<MerchantOrder> {
+    return requestBank(
+      this.baseUrl,
+      'POST',
+      'orders/merchant',
+      { payload: { order_id: orderId }, signal },
+      this.transport,
+    );
   }
 
-  cancelOrder(orderId: string, idempotencyKey: string): Promise<{ order_id: string; state: string; version: number }> {
+  cancelOrder(
+    orderId: string,
+    idempotencyKey: string,
+    signal?: AbortSignal,
+  ): Promise<{ order_id: string; state: string; version: number }> {
     return requestBank(
       this.baseUrl,
       'POST',
       'orders/cancel',
-      { payload: { order_id: orderId }, idempotencyKey },
+      { payload: { order_id: orderId }, idempotencyKey, signal },
       this.transport,
     );
   }
@@ -319,12 +361,13 @@ export class BankClient {
   refundOrder(
     params: { order_id: string; amount: number },
     idempotencyKey: string,
+    signal?: AbortSignal,
   ): Promise<{ order_id: string; transaction_id: string; amount: number; refunded: number }> {
     return requestBank(
       this.baseUrl,
       'POST',
       'orders/refund',
-      { payload: params, idempotencyKey },
+      { payload: params, idempotencyKey, signal },
       this.transport,
     );
   }
@@ -332,12 +375,13 @@ export class BankClient {
   fundShop(
     params: { shop_id: string; amount: number },
     idempotencyKey: string,
+    signal?: AbortSignal,
   ): Promise<{ shop_id: string; transaction_id: string; amount: number; balance_after: number }> {
     return requestBank(
       this.baseUrl,
       'POST',
       'orders/fund',
-      { payload: params, idempotencyKey },
+      { payload: params, idempotencyKey, signal },
       this.transport,
     );
   }
@@ -345,39 +389,41 @@ export class BankClient {
   createProposal(
     params: { shop_id: string; action: string; payload: Record<string, unknown> },
     idempotencyKey: string,
+    signal?: AbortSignal,
   ): Promise<ProposalInfo> {
     return requestBank(
       this.baseUrl,
       'POST',
       'proposals/create',
-      { payload: params, idempotencyKey },
+      { payload: params, idempotencyKey, signal },
       this.transport,
     );
   }
 
-  getProposal(proposalId: string): Promise<ProposalInfo> {
+  getProposal(proposalId: string, signal?: AbortSignal): Promise<ProposalInfo> {
     return requestBank(
       this.baseUrl,
       'POST',
       'proposals/get',
-      { payload: { proposal_id: proposalId } },
+      { payload: { proposal_id: proposalId }, signal },
       this.transport,
     );
   }
 
-  pendingProposals(): Promise<ProposalInfo[]> {
-    return requestBank(this.baseUrl, 'POST', 'proposals/pending', { payload: {} }, this.transport);
+  pendingProposals(signal?: AbortSignal): Promise<ProposalInfo[]> {
+    return requestBank(this.baseUrl, 'POST', 'proposals/pending', { payload: {}, signal }, this.transport);
   }
 
   confirmProposal(
     params: { proposal_id: string; approved: boolean },
     idempotencyKey: string,
+    signal?: AbortSignal,
   ): Promise<ProposalInfo> {
     return requestBank(
       this.baseUrl,
       'POST',
       'proposals/confirm',
-      { payload: params, idempotencyKey },
+      { payload: params, idempotencyKey, signal },
       this.transport,
     );
   }
