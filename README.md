@@ -73,6 +73,15 @@ chats:
 
 Create the agent account on the MusicGo server with `musicgo admin create-user --kind agent --name luckybot`; the printed token is shown once and only stored as a hash server-side.
 
+Before enabling the plugin, make that agent a **member of the room(s) it should serve**. The plugin resolves a chat's room through `GET /v1/rooms` and `GET /v1/rooms/{id}/bindings`, and the room endpoints (including the snapshot the tools read) are member-only. A non-member agent gets `403 forbidden`, so the tools would keep reporting that the chat is not bound (or not permitted) even when a binding or `chat_rooms` entry exists. Ask the room owner for an invite code and join once with the agent token:
+
+```bash
+MUSICGO_SERVER="http://127.0.0.1:8870" MUSICGO_TOKEN="<agent token>" \
+  musicgo room join --room r_example --code "<invite code>"
+```
+
+The command reads `MUSICGO_SERVER` (default `http://127.0.0.1:8870`) and `MUSICGO_TOKEN` (or `--server` / `--token`). `already_member=true` means the agent is already in the room, so repeating the command is safe. A static `chat_rooms` mapping does **not** replace this step: the agent still needs membership to read the room.
+
 | Tool | Meaning |
 |---|---|
 | `musicgo_now_playing()` | Room status, current track (title, artist, elapsed/total, who queued it, whether it is the bot's), skip-vote progress and the first 10 pending entries with their entry ids. One `GET /v1/rooms/{id}` snapshot. |
