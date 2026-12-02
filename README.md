@@ -17,6 +17,7 @@ src/
 ├── sdk/              Plugin SDK contract and type definitions
 ├── tavern/           Tavern webhook protocol (HMAC verification, routing, dedupe, scenes)
 ├── web/              Web search & fetch plugin (tavily, exa, jina, microsoft grounding)
+├── musicgo/          MusicGo listening-room tools (queue, now playing, retract, vote)
 ├── redact/           Secret redaction for model-bound text (rules ported from magpie, MIT)
 ├── games/
 │   ├── types.ts      Game module interface (choices path + legacy actions)
@@ -39,6 +40,50 @@ The repository includes the `tavern` plugin implementing the dealer webhook prot
 
 ### 3. Redact (`redact`)
 Contributes `redactText` (and the shadow companion `inspectText`) so core strips API keys, tokens, private keys, URL/connection-string passwords, secret assignments, seed phrases, bank cards and CN resident IDs from everything sent to a model. Configured under `plugins.redact.mode` (`off` | `shadow` | `enforce`, default `off`). Spans such as Feishu ids, message aliases, UUIDs, git SHAs and chatlog tag attributes are protected and never changed. The rules are derived from [magpie](https://github.com/yetone/magpie); see `NOTICE`.
+
+### 4. MusicGo (`musicgo`)
+Lets the bot act as its own MusicGo **agent** account in the listening room bound to a chat: check what is playing and the pending queue, search tracks, queue a song (optionally on behalf of a person), retract its own pending songs, and vote to skip. It talks only to the MusicGo `/v1` HTTP API and holds no room state of its own; every answer comes from the server. Configured under `plugins.musicgo` and enabled per chat under `chats.<id>.plugins.musicgo.enabled` (default false).
+
+```yaml
+plugins:
+  musicgo:
+    server_url: "http://127.0.0.1:8870"   # or export MUSICGO_SERVER_URL
+    # token: set an agent (kind=agent) mgt_* token here,
+    # or leave it out and export MUSICGO_TOKEN
+    timeout_ms: 3000                      # each tool call is bounded (100..30000)
+    search_timeout_ms: 5000               # searches may take a little longer
+    binding_provider: feishu              # provider name used in room bindings
+    room_cache_ttl_seconds: 60            # chat -> room lookup cache
+    search_source: youtube                # default source for musicgo_search
+    chat_rooms:                           # optional static chat -> room map
+      oc_example_group: r_example
+    # default_room_id: r_single_room       # optional fallback for any chat
+
+chats:
+  default:
+    plugins:
+      musicgo:
+        enabled: false                    # default-off
+  oc_example_group:
+    plugins:
+      musicgo:
+        enabled: true
+        # room_id: r_other                # optional per-chat room override
+```
+
+Create the agent account on the MusicGo server with `musicgo admin create-user --kind agent --name luckybot`; the printed token is shown once and only stored as a hash server-side.
+
+| Tool | Meaning |
+|---|---|
+| `musicgo_now_playing()` | Room status, current track (title, artist, elapsed/total, who queued it, whether it is the bot's), skip-vote progress and the first 10 pending entries with their entry ids. One `GET /v1/rooms/{id}` snapshot. |
+| `musicgo_search({ query, source? })` | Up to 5 tracks with source and `track_id`, for when someone names a song instead of pasting a link. |
+| `musicgo_enqueue({ url \| source + track_id, on_behalf_of? })` | Queues a song as the agent. `on_behalf_of` (a `u_...` id) is display-only and grants nothing. The room's agent pending limit (default 2) and duplicate checks still apply. |
+| `musicgo_retract({ entry_id })` | Removes one of the agent's own pending songs; retracting another member's entry or the song already playing is refused by the server. |
+| `musicgo_vote_skip({ entry_id })` | Votes to skip the current track. The server accepts an agent vote but reports `counted: false`; the tool result says so explicitly, because an AI vote does not count toward the human skip threshold. |
+
+**Room resolution.** A tool never takes a room from the model. The room is resolved, in order, from the per-chat `room_id`, the static `chat_rooms` map, `default_room_id`, or a MusicGo room binding whose `provider` matches `binding_provider` and whose external id equals the chat id (looked up through `GET /v1/rooms` + `GET /v1/rooms/{id}/bindings`, cached for `room_cache_ttl_seconds`). A `room_id` argument that names a different room is refused, so one chat can never act on another chat's room. An unbound chat gets a clear message asking a room owner/admin to bind it.
+
+**Safety and cost.** The plugin stays completely inactive when no token is configured (or when `plugins.musicgo.enabled: false`). The token is read from config or `MUSICGO_TOKEN`, sent only in the `Authorization` header, and never put in a URL, tool result or log: the host registers config keys matching `secret|token|apikey|password` as HTTP secrets, and the plugin additionally redacts the token from every tool result and wrapped HTTP error. Queue writes carry a unique `Idempotency-Key`; calls time out after 3 s (5 s for search); results are trimmed to 10 queue entries / 5 search results, and history, invite codes and member lists never leave the plugin.
 
 ### Reverse Proxy & Path Notice
 
