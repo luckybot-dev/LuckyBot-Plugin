@@ -71,7 +71,7 @@ export const createMusicGoPlugin = (): PluginDefinition<MusicGoPluginConfig> => 
           resolveRoom: () => resolver.resolve(chatId, roomId),
           isEnabledForChat: current.isEnabledForChat,
           redact,
-          searchSource: current.config.searchSource,
+          ...(current.config.searchSource === undefined ? {} : { searchSource: current.config.searchSource }),
           bindingProvider: current.config.bindingProvider,
         });
       },

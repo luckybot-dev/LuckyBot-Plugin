@@ -83,6 +83,8 @@ export interface MusicGoClient {
   listRooms(): Promise<RoomSummary[]>;
   getRoom(roomId: string): Promise<RoomSnapshot>;
   listBindings(roomId: string): Promise<Binding[]>;
+  /** Ids of the sources the server has enabled, in server order. */
+  listSources(): Promise<string[]>;
   searchTracks(source: string, query: string, limit: number): Promise<Track[]>;
   enqueue(roomId: string, body: Record<string, string>, idempotencyKey: string): Promise<EnqueueResponse>;
   retract(roomId: string, entryId: string, idempotencyKey: string): Promise<string>;
@@ -342,6 +344,13 @@ export const createMusicGoClient = (options: MusicGoClientOptions): MusicGoClien
     });
   };
 
+  const listSources = async (): Promise<string[]> => {
+    const body = asRecord(await request('GET', '/v1/sources'), 'sources response');
+    return asArray(body.sources, 'sources').flatMap(item =>
+      isRecord(item) && typeof item.id === 'string' && item.id !== '' ? [item.id] : [],
+    );
+  };
+
   const searchTracks = async (source: string, query: string, limit: number): Promise<Track[]> => {
     const params = new URLSearchParams({ source, q: query, limit: String(limit) });
     const body = asRecord(
@@ -402,5 +411,5 @@ export const createMusicGoClient = (options: MusicGoClientOptions): MusicGoClien
     };
   };
 
-  return { getMe, listRooms, getRoom, listBindings, searchTracks, enqueue, retract, voteSkip, redact };
+  return { getMe, listRooms, getRoom, listBindings, listSources, searchTracks, enqueue, retract, voteSkip, redact };
 };

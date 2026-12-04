@@ -16,7 +16,7 @@ export interface ResolvedMusicGoConfig {
   defaultRoomId?: string;
   bindingProvider: string;
   roomCacheTtlMs: number;
-  searchSource: string;
+  searchSource?: string;
 }
 
 export type ConfigResolution =
@@ -104,7 +104,7 @@ export const resolveMusicGoConfig = (
       ...(config.default_room_id === undefined ? {} : { defaultRoomId: config.default_room_id }),
       bindingProvider: config.binding_provider ?? 'feishu',
       roomCacheTtlMs: (config.room_cache_ttl_seconds ?? 60) * 1_000,
-      searchSource: config.search_source ?? 'youtube',
+      ...(config.search_source === undefined ? {} : { searchSource: config.search_source }),
     },
   };
 };
@@ -122,7 +122,7 @@ export const describeMusicGoConfig = (config: ResolvedMusicGoConfig): Record<str
   default_room_id: config.defaultRoomId === undefined ? null : config.defaultRoomId,
   binding_provider: config.bindingProvider,
   room_cache_ttl_seconds: config.roomCacheTtlMs / 1_000,
-  search_source: config.searchSource,
+  search_source: config.searchSource ?? null,
 });
 
 export type ChatConfigResolution =

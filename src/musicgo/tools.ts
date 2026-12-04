@@ -56,7 +56,8 @@ export interface MusicGoToolDeps {
   /** Defence in depth: the host already hides tools for disabled chats. */
   isEnabledForChat?: (chatId: string) => boolean;
   redact: (text: string) => string;
-  searchSource: string;
+  /** Configured default source; unset means "ask the server". */
+  searchSource?: string;
   /** Provider name used by MusicGo room bindings (for the unbound hint). */
   bindingProvider: string;
   /** Injectable for tests; defaults to a random UUID. */
@@ -204,7 +205,7 @@ export const createMusicGoTools = (deps: MusicGoToolDeps): PluginTool[] => {
       type: 'object',
       properties: {
         query: { type: 'string', description: 'Song title, artist, or both.' },
-        source: { type: 'string', description: 'Optional source name; defaults to the deployment’s configured source.' },
+        source: { type: 'string', description: 'Optional source id; leave it out to use the deployment’s default. A search without it may list `available_sources` to try next.' },
       },
       required: ['query'],
     },
@@ -214,7 +215,11 @@ export const createMusicGoTools = (deps: MusicGoToolDeps): PluginTool[] => {
         const query = parsed.query.trim();
         if (query === '') throw new ToolFailure('`query` must not be empty.');
         if (query.length > 200) throw new ToolFailure('`query` is too long (limit 200 characters).');
-        const source = (parsed.source ?? deps.searchSource).trim();
+        const requested = (parsed.source ?? deps.searchSource)?.trim();
+        // Deployments enable different sources, so without a choice ask the server.
+        const available = requested === undefined ? await client.listSources() : undefined;
+        const source = requested ?? available?.[0];
+        if (source === undefined) throw new ToolFailure('The MusicGo server has no music source enabled.');
         if (!SOURCE_NAME.test(source)) throw new ToolFailure('`source` is not a valid source name.');
 
         const tracks = await client.searchTracks(source, query, SEARCH_RESULT_LIMIT);
@@ -224,6 +229,7 @@ export const createMusicGoTools = (deps: MusicGoToolDeps): PluginTool[] => {
         }));
         return success({
           source,
+          ...(available === undefined ? {} : { available_sources: available }),
           query,
           tracks: results,
           note:
@@ -241,7 +247,7 @@ export const createMusicGoTools = (deps: MusicGoToolDeps): PluginTool[] => {
     parameters: {
       type: 'object',
       properties: {
-        url: { type: 'string', description: 'Direct track URL (YouTube or another supported source).' },
+        url: { type: 'string', description: 'Direct track URL from a source the server has enabled.' },
         source: { type: 'string', description: 'Track source from musicgo_search.' },
         track_id: { type: 'string', description: 'Source-specific track id from musicgo_search.' },
         on_behalf_of: {

@@ -42,7 +42,7 @@ The repository includes the `tavern` plugin implementing the dealer webhook prot
 Contributes `redactText` (and the shadow companion `inspectText`) so core strips API keys, tokens, private keys, URL/connection-string passwords, secret assignments, seed phrases, bank cards and CN resident IDs from everything sent to a model. Configured under `plugins.redact.mode` (`off` | `shadow` | `enforce`, default `off`). Spans such as Feishu ids, message aliases, UUIDs, git SHAs and chatlog tag attributes are protected and never changed. The rules are derived from [magpie](https://github.com/yetone/magpie); see `NOTICE`.
 
 ### 4. MusicGo (`musicgo`)
-Lets the bot act as its own MusicGo **agent** account in the listening room bound to a chat: check what is playing and the pending queue, search tracks, queue a song (optionally on behalf of a person), retract its own pending songs, and vote to skip. It talks only to the MusicGo `/v1` HTTP API and holds no room state of its own; every answer comes from the server. Configured under `plugins.musicgo` and enabled per chat under `chats.<id>.plugins.musicgo.enabled` (default false).
+Lets the bot act as its own [MusicGo](https://github.com/luckybot-dev/MusicGo) **agent** account in the listening room bound to a chat: check what is playing and the pending queue, search tracks, queue a song (optionally on behalf of a person), retract its own pending songs, and vote to skip. It talks only to the MusicGo `/v1` HTTP API and holds no room state of its own; every answer comes from the server. Configured under `plugins.musicgo` and enabled per chat under `chats.<id>.plugins.musicgo.enabled` (default false).
 
 ```yaml
 plugins:
@@ -54,7 +54,7 @@ plugins:
     search_timeout_ms: 5000               # searches may take a little longer
     binding_provider: feishu              # provider name used in room bindings
     room_cache_ttl_seconds: 60            # chat -> room lookup cache
-    search_source: youtube                # default source for musicgo_search
+    # search_source: youtube              # default for musicgo_search; unset = first source the server has enabled
     chat_rooms:                           # optional static chat -> room map
       oc_example_group: r_example
     # default_room_id: r_single_room       # optional fallback for any chat

@@ -32,8 +32,11 @@ export const MusicGoConfigSchema = v.object({
   binding_provider: v.optional(v.string(), 'feishu'),
   /** How long a chat -> room lookup (including "not bound") is cached. */
   room_cache_ttl_seconds: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(3_600)), 60),
-  /** Source used by `musicgo_search` when the model does not pass one. */
-  search_source: v.optional(v.pipe(v.string(), v.minLength(1)), 'youtube'),
+  /**
+   * Source used by `musicgo_search` when the model does not pass one.
+   * Unset: the first source the server has enabled (`GET /v1/sources`).
+   */
+  search_source: v.optional(v.pipe(v.string(), v.minLength(1))),
 });
 
 export type MusicGoPluginConfig = v.InferOutput<typeof MusicGoConfigSchema>;

@@ -30,7 +30,7 @@ describe('musicgo config schema', () => {
     expect(parsed.chat_rooms).toEqual({});
     expect(parsed.binding_provider).toBe('feishu');
     expect(parsed.room_cache_ttl_seconds).toBe(60);
-    expect(parsed.search_source).toBe('youtube');
+    expect(parsed.search_source).toBeUndefined();
   });
 
   it('keeps the token out of the defaults of other keys', () => {

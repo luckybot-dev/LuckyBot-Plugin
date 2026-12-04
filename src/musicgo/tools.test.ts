@@ -70,7 +70,7 @@ const makeHarness = async (options: {
     timeout_ms: options.timeoutMs ?? 1_000,
     search_timeout_ms: options.timeoutMs ?? 1_000,
     chat_rooms: options.chatRooms ?? { [TEST_CHAT]: TEST_ROOM },
-    search_source: options.searchSource ?? 'youtube',
+    ...(options.searchSource === undefined ? {} : { search_source: options.searchSource }),
   });
   const resolved = resolveMusicGoConfig(parsed, options.env ?? {});
   if (!resolved.ok) throw new Error(resolved.message);
@@ -90,7 +90,7 @@ const makeHarness = async (options: {
     resolveRoom: () => resolver.resolve(TEST_CHAT),
     isEnabledForChat: options.isEnabled ?? (() => true),
     redact: createRedactor([config.token]),
-    searchSource: config.searchSource,
+    ...(config.searchSource === undefined ? {} : { searchSource: config.searchSource }),
     bindingProvider: config.bindingProvider,
     generateIdempotencyKey: () => {
       const key = `test-idem-${generated.length + 1}`;
@@ -204,8 +204,29 @@ describe('musicgo_search', () => {
     expect(h.server.requests[0]?.query.get('source')).toBe('youtube');
   });
 
+  it('asks the server for its first enabled source when none is configured', async () => {
+    const h = await makeHarness({
+      routes: [
+        { method: 'GET', path: /^\/v1\/sources$/, handler: () => ({ json: { sources: [{ id: 'one', name: 'One' }, { id: 'two', name: 'Two' }] } }) },
+        searchRoute([makeTrack()]),
+      ],
+    });
+    const { json } = await h.run('musicgo_search', { query: 'song' });
+    expect(json.source).toBe('one');
+    expect(json.available_sources).toEqual(['one', 'two']);
+    expect(h.server.requests.at(-1)?.query.get('source')).toBe('one');
+  });
+
+  it('says so when the server has no source enabled', async () => {
+    const h = await makeHarness({
+      routes: [{ method: 'GET', path: /^\/v1\/sources$/, handler: () => ({ json: { sources: [] } }) }],
+    });
+    const { content } = await h.run('musicgo_search', { query: 'song' });
+    expect(content).toMatch(/no music source enabled/);
+  });
+
   it('explains that no results is not proof of absence', async () => {
-    const h = await makeHarness({ routes: [searchRoute([])] });
+    const h = await makeHarness({ routes: [searchRoute([])], searchSource: 'youtube' });
     const { json } = await h.run('musicgo_search', { query: 'nothing' });
     expect(json.tracks).toEqual([]);
     expect(json.note).toMatch(/does not prove/);
@@ -213,6 +234,7 @@ describe('musicgo_search', () => {
 
   it('translates rate limiting with its retry hint', async () => {
     const h = await makeHarness({
+      searchSource: 'youtube',
       routes: [
         {
           method: 'GET',
