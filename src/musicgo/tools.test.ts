@@ -262,7 +262,7 @@ describe('musicgo_search', () => {
   it('rejects an empty query before any request', async () => {
     const h = await makeHarness({ routes: [] });
     const { json } = await h.run('musicgo_search', { query: '   ' });
-    expect(json.error).toMatch(/must not be empty/);
+    expect(json.error).toMatch(/Give `query`/);
     expect(h.server.requests).toHaveLength(0);
   });
 });
@@ -608,5 +608,82 @@ describe('failure handling', () => {
     const { json } = await h.run('musicgo_now_playing');
     expect(json.code).toBe('bad_response');
     expect(json.hint).toMatch(/could not read/);
+  });
+});
+
+describe('musicgo_edit_queue', () => {
+  const batchRoute = (response: { status?: number; json: unknown }): FakeRoute => ({
+    method: 'POST',
+    path: new RegExp(`^/v1/rooms/${TEST_ROOM}/queue/batch$`),
+    handler: () => response,
+  });
+
+  it('sends the ops with a key and reports the applied queue with segments', async () => {
+    const entry = { ...makeEntry('e_a1', AGENT_ID), set_id: 's_open' };
+    const h = await makeHarness({
+      routes: [
+        meRoute(),
+        batchRoute({
+          json: {
+            applied: true,
+            dry_run: false,
+            results: [{ index: 0, op: 'add', ok: true, entry }],
+            queue: [entry],
+            queue_version: 'v2',
+          },
+        }),
+      ],
+    });
+    const { json } = await h.run('musicgo_edit_queue', {
+      ops: [{ op: 'add', source: 'netease', track_id: '123', set: 'open' }],
+      if_queue_version: 'v1',
+    });
+    expect(json.applied).toBe(true);
+    expect(json.queue[0]).toMatchObject({ entry_id: 'e_a1', set_id: 's_open', queued_by_me: true });
+    expect(json.queue_version).toBe('v2');
+    const sent = h.server.requests.find(r => r.path.endsWith('/queue/batch'));
+    expect(sent?.body).toEqual({ ops: [{ op: 'add', source: 'netease', track_id: '123', set: 'open' }], if_queue_version: 'v1' });
+    expect(sent?.headers['idempotency-key']).toBeDefined();
+  });
+
+  it('returns per-op reasons when the server rejects the batch', async () => {
+    const h = await makeHarness({
+      routes: [
+        meRoute(),
+        batchRoute({
+          status: 422,
+          json: {
+            error: {
+              code: 'batch_rejected',
+              message: 'rejected',
+              details: {
+                applied: false,
+                results: [
+                  { index: 0, op: 'add', ok: true },
+                  { index: 1, op: 'add', ok: false, error: { code: 'queue_limit_exceeded', message: 'limit' } },
+                ],
+                queue: [],
+                queue_version: 'v1',
+              },
+            },
+          },
+        }),
+      ],
+    });
+    const { json } = await h.run('musicgo_edit_queue', {
+      ops: [
+        { op: 'add', url: 'https://example.com/a' },
+        { op: 'add', url: 'https://example.com/b' },
+      ],
+    });
+    expect(json.code).toBe('batch_rejected');
+    expect(json.results[1].error).toMatch(/queue_limit_exceeded/);
+  });
+
+  it('validates ops before any request', async () => {
+    const h = await makeHarness({ routes: [] });
+    const { json } = await h.run('musicgo_edit_queue', { ops: [{ op: 'add' }] });
+    expect(json.error).toMatch(/url or source \+ track_id/);
+    expect(h.server.requests).toHaveLength(0);
   });
 });

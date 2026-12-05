@@ -22,6 +22,14 @@ export interface Entry {
   track: Track;
   requested_by: string;
   on_behalf_of?: string;
+  /** Present when the entry belongs to a DJ segment (nobody else can land inside one). */
+  set_id?: string;
+}
+
+export interface DJGrant {
+  user_id: string;
+  until: string;
+  max_pending: number;
 }
 
 export interface PlaybackView {
@@ -48,6 +56,10 @@ export interface RoomSnapshot {
   queue: Entry[];
   playback: PlaybackView;
   votes: { count: number; threshold: number };
+  /** Active DJs; empty on servers without DJ mode. */
+  djs: DJGrant[];
+  /** Fingerprint of the queue for edit_queue's if_queue_version; '' on older servers. */
+  queue_version: string;
 }
 
 export interface RoomSummary {
@@ -70,6 +82,28 @@ export interface EnqueueResponse {
   playback?: PlaybackView;
 }
 
+export interface BatchOpResult {
+  index: number;
+  op: string;
+  ok: boolean;
+  entry?: Entry;
+  error?: { code: string; message: string };
+}
+
+export interface BatchResponse {
+  applied: boolean;
+  dry_run: boolean;
+  results: BatchOpResult[];
+  queue: Entry[];
+  queue_version: string;
+}
+
+export interface SearchGroup {
+  query: string;
+  tracks: Track[];
+  error?: { code: string; message: string };
+}
+
 export interface VoteSkipResponse {
   counted: boolean;
   count: number;
@@ -86,6 +120,13 @@ export interface MusicGoClient {
   /** Ids of the sources the server has enabled, in server order. */
   listSources(): Promise<string[]>;
   searchTracks(source: string, query: string, limit: number): Promise<Track[]>;
+  /** Several queries in one request (server 0.4+). */
+  searchMany(source: string, queries: string[], limit: number): Promise<SearchGroup[]>;
+  /**
+   * Batch queue edit. A rejected batch resolves with applied=false and per-op errors
+   * instead of throwing, so the model sees what to fix.
+   */
+  editQueue(roomId: string, body: Record<string, unknown>, idempotencyKey: string | undefined): Promise<BatchResponse>;
   enqueue(roomId: string, body: Record<string, string>, idempotencyKey: string): Promise<EnqueueResponse>;
   retract(roomId: string, entryId: string, idempotencyKey: string): Promise<string>;
   voteSkip(roomId: string, entryId: string, idempotencyKey: string): Promise<VoteSkipResponse>;
@@ -153,11 +194,13 @@ const parseTrack = (value: unknown): Track => {
 const parseEntry = (value: unknown): Entry => {
   const record = asRecord(value, 'entry');
   const onBehalfOf = optionalString(record.on_behalf_of);
+  const setId = optionalString(record.set_id);
   return {
     id: asString(record.id, 'entry.id'),
     track: parseTrack(record.track),
     requested_by: asString(record.requested_by, 'entry.requested_by'),
     ...(onBehalfOf === undefined ? {} : { on_behalf_of: onBehalfOf }),
+    ...(setId === undefined ? {} : { set_id: setId }),
   };
 };
 
@@ -213,8 +256,41 @@ const parseRoomSnapshot = (value: unknown): RoomSnapshot => {
       count: typeof votes.count === 'number' ? votes.count : 0,
       threshold: typeof votes.threshold === 'number' ? votes.threshold : 1,
     },
+    djs: Array.isArray(record.djs)
+      ? record.djs.flatMap(item =>
+          isRecord(item) && typeof item.user_id === 'string' && typeof item.until === 'string'
+            ? [{ user_id: item.user_id, until: item.until, max_pending: optionalNumber(item.max_pending) ?? 0 }]
+            : [],
+        )
+      : [],
+    queue_version: typeof record.queue_version === 'string' ? record.queue_version : '',
   };
 };
+
+const parseOpError = (value: unknown): { code: string; message: string } | undefined =>
+  isRecord(value) && typeof value.code === 'string'
+    ? { code: value.code, message: typeof value.message === 'string' ? value.message : '' }
+    : undefined;
+
+const parseBatch = (record: Record<string, unknown>, applied: boolean): BatchResponse => ({
+  applied,
+  dry_run: record.dry_run === true,
+  results: Array.isArray(record.results)
+    ? record.results.flatMap(item => {
+        if (!isRecord(item)) return [];
+        const error = parseOpError(item.error);
+        return [{
+          index: optionalNumber(item.index) ?? 0,
+          op: typeof item.op === 'string' ? item.op : '',
+          ok: item.ok === true,
+          ...(isRecord(item.entry) ? { entry: parseEntry(item.entry) } : {}),
+          ...(error === undefined ? {} : { error }),
+        }];
+      })
+    : [],
+  queue: Array.isArray(record.queue) ? record.queue.map(parseEntry) : [],
+  queue_version: typeof record.queue_version === 'string' ? record.queue_version : '',
+});
 
 export const createMusicGoClient = (options: MusicGoClientOptions): MusicGoClient => {
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -366,6 +442,53 @@ export const createMusicGoClient = (options: MusicGoClientOptions): MusicGoClien
     });
   };
 
+  const searchMany = async (source: string, queries: string[], limit: number): Promise<SearchGroup[]> => {
+    const body = asRecord(
+      await request('POST', '/v1/tracks/search/batch', {
+        body: { source, queries, limit },
+        timeoutMs: options.searchTimeoutMs,
+      }),
+      'search batch response',
+    );
+    return asArray(body.results, 'results').flatMap(item => {
+      if (!isRecord(item)) return [];
+      const error = parseOpError(item.error);
+      const tracks = Array.isArray(item.tracks)
+        ? item.tracks.flatMap(t => {
+            try {
+              return [parseTrack(t)];
+            } catch {
+              return [];
+            }
+          })
+        : [];
+      return [{ query: typeof item.query === 'string' ? item.query : '', tracks, ...(error === undefined ? {} : { error }) }];
+    });
+  };
+
+  const editQueue = async (
+    roomId: string,
+    body: Record<string, unknown>,
+    idempotencyKey: string | undefined,
+  ): Promise<BatchResponse> => {
+    try {
+      const response = asRecord(
+        await request('POST', `/v1/rooms/${encodeURIComponent(roomId)}/queue/batch`, {
+          body,
+          ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+          timeoutMs: options.searchTimeoutMs,
+        }),
+        'batch response',
+      );
+      return parseBatch(response, response.applied === true);
+    } catch (error) {
+      if (error instanceof MusicGoError && error.code === 'batch_rejected' && error.details !== undefined) {
+        return parseBatch(error.details, false);
+      }
+      throw error;
+    }
+  };
+
   const enqueue = async (
     roomId: string,
     body: Record<string, string>,
@@ -411,5 +534,18 @@ export const createMusicGoClient = (options: MusicGoClientOptions): MusicGoClien
     };
   };
 
-  return { getMe, listRooms, getRoom, listBindings, listSources, searchTracks, enqueue, retract, voteSkip, redact };
+  return {
+    getMe,
+    listRooms,
+    getRoom,
+    listBindings,
+    listSources,
+    searchTracks,
+    searchMany,
+    editQueue,
+    enqueue,
+    retract,
+    voteSkip,
+    redact,
+  };
 };
