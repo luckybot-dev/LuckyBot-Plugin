@@ -84,10 +84,11 @@ The command reads `MUSICGO_SERVER` (default `http://127.0.0.1:8870`) and `MUSICG
 
 | Tool | Meaning |
 |---|---|
-| `musicgo_now_playing()` | Room status, current track (title, artist, elapsed/total, who queued it, whether it is the bot's), skip-vote progress and the first 10 pending entries with their entry ids. One `GET /v1/rooms/{id}` snapshot. |
-| `musicgo_search({ query, source? })` | Up to 5 tracks with source and `track_id`, for when someone names a song instead of pasting a link. |
+| `musicgo_now_playing()` | Room status (with `queue_version` and the current DJs), current track (title, artist, elapsed/total, who queued it, whether it is the bot's), skip-vote progress and the first 10 pending entries with their entry ids. One `GET /v1/rooms/{id}` snapshot. |
+| `musicgo_search({ query \| queries, source? })` | Up to 5 tracks per query with source and `track_id`, for when someone names a song instead of pasting a link. `queries` looks up to 10 songs in one call (`POST /v1/tracks/search/batch`, MusicGo 0.4+). |
 | `musicgo_enqueue({ url \| source + track_id, on_behalf_of? })` | Queues a song as the agent. `on_behalf_of` (a `u_...` id) is display-only and grants nothing. The room's agent pending limit (default 2) and duplicate checks still apply. |
 | `musicgo_retract({ entry_id })` | Removes one of the agent's own pending songs; retracting another member's entry or the song already playing is refused by the server. |
+| `musicgo_edit_queue({ ops, if_queue_version?, dry_run? })` | Adds, removes and reorders several songs in one all-or-nothing batch (`POST /v1/rooms/{id}/queue/batch`, MusicGo 0.4+). A rejected batch returns each op's reason. When a room owner or admin makes the bot DJ, adds can carry a `set` label to form a segment that nobody else's request can land inside. The same limits apply: no touching other people's songs. |
 | `musicgo_vote_skip({ entry_id })` | Votes to skip the current track. The server accepts an agent vote but reports `counted: false`; the tool result says so explicitly, because an AI vote does not count toward the human skip threshold. |
 
 **Room resolution.** A tool never takes a room from the model. The room is resolved, in order, from the per-chat `room_id`, the static `chat_rooms` map, `default_room_id`, or a MusicGo room binding whose `provider` matches `binding_provider` and whose external id equals the chat id (looked up through `GET /v1/rooms` + `GET /v1/rooms/{id}/bindings`, cached for `room_cache_ttl_seconds`). A `room_id` argument that names a different room is refused, so one chat can never act on another chat's room. An unbound chat gets a clear message asking a room owner/admin to bind it.

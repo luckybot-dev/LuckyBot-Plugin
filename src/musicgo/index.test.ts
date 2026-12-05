@@ -96,7 +96,7 @@ describe('musicgo plugin setup', () => {
     expect(log.entries.some(entry => entry.level === 'warn' && entry.message.includes('server_url'))).toBe(true);
   });
 
-  it('binds all five tools to an enabled chat and logs no token', async () => {
+  it('binds all six tools to an enabled chat and logs no token', async () => {
     const plugin = createMusicGoPlugin();
     const { ctx, log } = makeContext({ token: TEST_TOKEN, server_url: SERVER_URL });
     await plugin.setup(ctx);
@@ -107,6 +107,7 @@ describe('musicgo plugin setup', () => {
     ) => Array<{ name: string }>;
     const names = tools(TEST_CHAT, ENABLED_CHAT).map(tool => tool.name).sort();
     expect(names).toEqual([
+      'musicgo_edit_queue',
       'musicgo_enqueue',
       'musicgo_now_playing',
       'musicgo_retract',
@@ -169,7 +170,7 @@ describe('musicgo plugin setup', () => {
       chatId: string,
       chatConfig?: unknown,
     ) => Array<{ name: string }>;
-    expect(tools(TEST_CHAT, { enabled: true, room_id: TEST_ROOM })).toHaveLength(5);
+    expect(tools(TEST_CHAT, { enabled: true, room_id: TEST_ROOM })).toHaveLength(6);
   });
 
   it('forgets its state on stop', async () => {
@@ -177,7 +178,7 @@ describe('musicgo plugin setup', () => {
     const { ctx } = makeContext({ token: TEST_TOKEN, server_url: SERVER_URL });
     await plugin.setup(ctx);
     const tools = plugin.contributes?.tools as (chatId: string, chatConfig?: unknown) => unknown[];
-    expect(tools(TEST_CHAT, ENABLED_CHAT)).toHaveLength(5);
+    expect(tools(TEST_CHAT, ENABLED_CHAT)).toHaveLength(6);
 
     await plugin.stop?.();
     expect(tools(TEST_CHAT, ENABLED_CHAT)).toEqual([]);
@@ -218,7 +219,7 @@ describe('musicgo plugin setup', () => {
 
     const firstTools = first.contributes?.tools as (chatId: string, chatConfig?: unknown) => unknown[];
     const secondTools = second.contributes?.tools as (chatId: string, chatConfig?: unknown) => unknown[];
-    expect(firstTools(TEST_CHAT, ENABLED_CHAT)).toHaveLength(5);
+    expect(firstTools(TEST_CHAT, ENABLED_CHAT)).toHaveLength(6);
     expect(secondTools(TEST_CHAT, ENABLED_CHAT)).toEqual([]);
   });
 });

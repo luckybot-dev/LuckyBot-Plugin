@@ -31,6 +31,7 @@ export interface EntrySummary extends TrackSummary {
   on_behalf_of?: string;
   on_behalf_of_name?: string | null;
   queued_by_me: boolean;
+  set_id?: string;
 }
 
 const namesOf = (snapshot: RoomSnapshot): Map<string, string> =>
@@ -47,6 +48,7 @@ export const formatEntry = (entry: Entry, meId: string, names: Map<string, strin
       ? {}
       : { on_behalf_of: onBehalfOf, on_behalf_of_name: names.get(onBehalfOf) ?? null }),
     queued_by_me: entry.requested_by === meId,
+    ...(entry.set_id === undefined ? {} : { set_id: entry.set_id }),
   };
 };
 
@@ -78,6 +80,11 @@ export interface RoomStatus {
   queue_length: number;
   queue_truncated?: true;
   your_pending: { count: number; limit: number | null };
+  /** Pass to musicgo_edit_queue as if_queue_version. */
+  queue_version?: string;
+  djs?: Array<{ user_id: string; name: string | null; until: string; max_pending: number }>;
+  /** Present when this bot is DJ right now. */
+  you_are_dj?: { until: string; max_pending: number };
 }
 
 /**
@@ -96,6 +103,9 @@ export const formatRoomStatus = (
     ...formatEntry(entry, me.id, names),
   }));
   const myPending = snapshot.queue.filter(entry => entry.requested_by === me.id).length;
+  const myDJ = snapshot.djs.find(g => g.user_id === me.id);
+  const baseLimit = snapshot.settings.max_pending_agent ?? null;
+  const limit = myDJ === undefined ? baseLimit : Math.max(baseLimit ?? 0, myDJ.max_pending);
   return {
     room: {
       id: snapshot.id,
@@ -113,7 +123,12 @@ export const formatRoomStatus = (
     queue,
     queue_length: snapshot.queue.length,
     ...(snapshot.queue.length > queue.length ? { queue_truncated: true as const } : {}),
-    your_pending: { count: myPending, limit: snapshot.settings.max_pending_agent ?? null },
+    your_pending: { count: myPending, limit },
+    ...(snapshot.queue_version === '' ? {} : { queue_version: snapshot.queue_version }),
+    ...(snapshot.djs.length === 0
+      ? {}
+      : { djs: snapshot.djs.map(g => ({ user_id: g.user_id, name: names.get(g.user_id) ?? null, until: g.until, max_pending: g.max_pending })) }),
+    ...(myDJ === undefined ? {} : { you_are_dj: { until: myDJ.until, max_pending: myDJ.max_pending } }),
   };
 };
 
