@@ -193,8 +193,7 @@ export const makePlayingSnapshot = (): Record<string, unknown> =>
       ...Array.from({ length: 9 }, (_, index) =>
         makeEntry(`e_extra_${index + 1}`, ALICE_ID, {
           track: makeTrack({ source_id: `extra_${index + 1}`, title: `Extra ${index + 1}` }),
-        }),
-      ),
+        })),
     ],
     playback: {
       entry_id: 'e_playing',

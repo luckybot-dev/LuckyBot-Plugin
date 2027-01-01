@@ -1,5 +1,12 @@
 LuckyBot-Plugin third-party notices
 
+src/adapters/ and src/sdk/{adapter,canonical,content,telegram}.ts
+  Moved from LuckyBot — https://github.com/luckybot-dev/LuckyBot
+  Based on Cahciua — https://github.com/Menci/Cahciua
+  Copyright (c) 2026 Menci
+  Copyright (c) 2026 aronnaxlin (LuckyBot modifications)
+  Licensed under the MIT License reproduced below.
+
 src/redact/ (rules.ts and the ported test cases in rules.test.ts)
   Derived from magpie, internal/redact/ — https://github.com/yetone/magpie
   Copyright (c) 2026 yetone

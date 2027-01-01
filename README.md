@@ -1,6 +1,6 @@
 # LuckyBot Plugin
 
-This repository provides optional modular plugins for [LuckyBot](https://github.com/luckybot-dev/LuckyBot).
+This repository provides Feishu/Lark and Telegram adapters and optional modular plugins for [LuckyBot](https://github.com/luckybot-dev/LuckyBot).
 
 Core acts as the **host** providing strictly scoped capabilities (model invocation, bounded choice asking, HTTP routing, chat publishing, scoped storage, and logging). Plugins are declared statically and mount inside the LuckyBot core as a Git submodule at `plugins/`. For the complete normative specification, see [LuckyBot Plugin Specification (docs/plugins.md)](https://github.com/luckybot-dev/LuckyBot/blob/main/docs/plugins.md).
 
@@ -14,6 +14,9 @@ Core acts as the **host** providing strictly scoped capabilities (model invocati
 
 ```text
 src/
+├── adapters/feishu/  Official Feishu/Lark SDK and resource transport
+├── adapters/telegram/ TDLib clients, userbot, ordered ingress and moderation
+├── video/            Gemini video analysis for public links and authorized media
 ├── sdk/              Plugin SDK contract and type definitions
 ├── tavern/           Tavern webhook protocol (HMAC verification, routing, dedupe, scenes)
 ├── web/              Web search & fetch plugin (tavily, exa, jina, microsoft grounding)
@@ -25,6 +28,12 @@ src/
 │   └── bullet-poker/ Bullet Poker logic (options, swap/pick, fallback, events, notes)
 └── index.ts          Static plugin registry export
 ```
+
+## Platform boundary
+
+Core selects one platform before replay. Both adapters implement the lifecycle and driver contract in `src/sdk/adapter.ts`. Each adapter owns its clients and accepts narrow host callbacks for persistence and delivery. Telegram archive types live in `src/sdk/telegram.ts`. Standalone type checks use the declarations included with `prebuilt-tdlib`. Shared events are defined in `src/sdk/canonical.ts`. Feature plugins never import platform adapters. A grant on one exact group and plugin may provide its tool factory with `capabilities.media.openAttachment`, a reader already bound to that group. Currently only Feishu exposes this reader, for video. On Linux, run `python3 -I tests/test_bilibili.py` for offline worker tests alongside the TypeScript suite.
+
+The video feature is disabled by default. Public YouTube URLs go directly to Gemini. Bilibili uses an isolated Python worker with yt-dlp and ffmpeg-static. Private uploads require both `sources.attachments` and an explicit per-chat `attachmentUploads: [video]` grant. See [configuration and privacy](https://github.com/luckybot-dev/LuckyBot/blob/main/docs/plugins.md#video-plugin).
 
 ## Included Plugins
 

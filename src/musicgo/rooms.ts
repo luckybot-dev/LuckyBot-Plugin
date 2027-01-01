@@ -1,7 +1,7 @@
 import type { PluginLogger } from '../sdk';
 import type { MusicGoClient, RoomSummary } from './client';
-import { MusicGoError } from './errors';
 import type { ResolvedMusicGoConfig } from './config';
+import { MusicGoError } from './errors';
 
 export type RoomSource = 'chat_config' | 'chat_rooms' | 'default_room' | 'binding';
 

@@ -134,7 +134,7 @@ export const formatRoomStatus = (
 
 /** Small summary of the playback state after a write, used by enqueue and vote results. */
 export const formatNowPlayingBrief = (playback: PlaybackView | undefined): Record<string, unknown> | null => {
-  if (playback === undefined || playback.entry === null) return null;
+  if (playback?.entry == null) return null;
   return {
     entry_id: playback.entry.id,
     status: playback.status,

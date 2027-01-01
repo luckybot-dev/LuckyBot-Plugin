@@ -1,12 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest';
 import * as v from 'valibot';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import type { PluginTool } from '../sdk';
 import { createMusicGoClient } from './client';
 import { resolveMusicGoConfig } from './config';
 import { createRedactor } from './errors';
 import { createRoomResolver } from './rooms';
-import { createMusicGoTools } from './tools';
 import {
   ALICE_ID,
   AGENT_ID,
@@ -23,10 +22,10 @@ import {
   type FakeRoute,
   type FakeServer,
 } from './test-utils';
+import { createMusicGoTools } from './tools';
 import { MusicGoConfigSchema } from './types';
 
 // Tool results are JSON; tests read them loosely to assert the exact shape.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
 
 const serves: FakeServer[] = [];
@@ -179,8 +178,7 @@ describe('musicgo_search', () => {
 
   it('limits results to five and passes source/query/limit', async () => {
     const tracks = Array.from({ length: 7 }, (_, index) =>
-      makeTrack({ source_id: `t${index}`, title: `Title ${index}` }),
-    );
+      makeTrack({ source_id: `t${index}`, title: `Title ${index}` }));
     const h = await makeHarness({ routes: [searchRoute(tracks)] });
     const { json } = await h.run('musicgo_search', { query: 'hello world', source: 'fake' });
     expect(json.source).toBe('fake');
