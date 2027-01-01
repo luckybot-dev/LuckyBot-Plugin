@@ -1,10 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as v from 'valibot';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { plugins as registeredPlugins } from '../index';
 import { CURRENT_SDK_VERSION, type PluginContext } from '../sdk';
 import { createMusicGoPlugin } from './index';
-import { MusicGoConfigSchema, type MusicGoPluginConfig } from './types';
 import {
   AGENT_ID,
   TEST_CHAT,
@@ -16,6 +15,7 @@ import {
   startFakeMusicGo,
   type FakeServer,
 } from './test-utils';
+import { MusicGoConfigSchema, type MusicGoPluginConfig } from './types';
 
 const SERVER_URL = 'http://127.0.0.1:8870';
 

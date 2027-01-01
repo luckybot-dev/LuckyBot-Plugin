@@ -97,44 +97,44 @@ const existingEntryOf = (details: Record<string, unknown> | undefined): Record<s
 const hintFor = (error: MusicGoError): string | undefined => {
   const limit = error.details?.limit;
   switch (error.code) {
-    case 'unauthorized':
-      return 'The MusicGo agent token is missing, invalid or revoked. An operator must install a valid agent token; do not retry.';
-    case 'forbidden':
-      return 'The agent is not allowed to do that: it must be a member of the room, and may only retract songs it queued itself (room admins may retract anyone’s).';
-    case 'not_found':
-      return 'That room or entry does not exist, or the agent cannot see it.';
-    case 'stale_entry':
-      return 'That entry is no longer pending or current: it may already be playing, or it was removed. Use musicgo_now_playing for the current entry id; use musicgo_vote_skip or an admin to skip a playing song.';
-    case 'duplicate_track':
-      return 'That track is already waiting in the pending queue. Retract it first if you want to queue it again, or pick another track.';
-    case 'queue_limit_exceeded':
-      return `The room allows this agent at most ${typeof limit === 'number' ? limit : 2} pending songs. Wait for one to start playing (or retract one) before queueing more. A room owner or admin can make the bot DJ for a while, which raises the limit.`;
-    case 'stale_queue':
-      return 'The queue changed after you read it, so nothing was applied. Call musicgo_now_playing again and resubmit with the new queue_version.';
-    case 'rate_limited': {
-      const retry = error.details?.retry_after_seconds;
-      return `Searches are rate limited per user${typeof retry === 'number' ? `; try again in about ${retry} seconds` : ''}.`;
-    }
-    case 'youtube_api_key_missing':
-      return 'The server has no YouTube API key configured, so YouTube search is unavailable; other sources may still work.';
-    case 'not_embeddable':
-      return 'The source refuses embedded playback for that track, so it cannot be queued.';
-    case 'unsupported_url':
-      return 'No configured source recognises that link. Use a link the server supports, or search and queue by source + track_id.';
-    case 'idempotency_in_progress':
-      return 'The previous identical request is still being processed; do not send it again.';
-    case 'source_error':
-      return 'The upstream music source failed; try again later or with another source.';
-    case 'invalid_request':
-      return 'The server rejected the request; check the inputs.';
-    case 'timeout':
-      return 'The MusicGo server did not answer within the tool time limit. Do not retry in a loop; report that the music service is slow.';
-    case 'network':
-      return 'The MusicGo server could not be reached. Report that the music service is unavailable; do not retry in a loop.';
-    case 'bad_response':
-      return 'The MusicGo server returned data this plugin could not read. Report the problem rather than guessing the state.';
-    default:
-      return undefined;
+  case 'unauthorized':
+    return 'The MusicGo agent token is missing, invalid or revoked. An operator must install a valid agent token; do not retry.';
+  case 'forbidden':
+    return 'The agent is not allowed to do that: it must be a member of the room, and may only retract songs it queued itself (room admins may retract anyone’s).';
+  case 'not_found':
+    return 'That room or entry does not exist, or the agent cannot see it.';
+  case 'stale_entry':
+    return 'That entry is no longer pending or current: it may already be playing, or it was removed. Use musicgo_now_playing for the current entry id; use musicgo_vote_skip or an admin to skip a playing song.';
+  case 'duplicate_track':
+    return 'That track is already waiting in the pending queue. Retract it first if you want to queue it again, or pick another track.';
+  case 'queue_limit_exceeded':
+    return `The room allows this agent at most ${typeof limit === 'number' ? limit : 2} pending songs. Wait for one to start playing (or retract one) before queueing more. A room owner or admin can make the bot DJ for a while, which raises the limit.`;
+  case 'stale_queue':
+    return 'The queue changed after you read it, so nothing was applied. Call musicgo_now_playing again and resubmit with the new queue_version.';
+  case 'rate_limited': {
+    const retry = error.details?.retry_after_seconds;
+    return `Searches are rate limited per user${typeof retry === 'number' ? `; try again in about ${retry} seconds` : ''}.`;
+  }
+  case 'youtube_api_key_missing':
+    return 'The server has no YouTube API key configured, so YouTube search is unavailable; other sources may still work.';
+  case 'not_embeddable':
+    return 'The source refuses embedded playback for that track, so it cannot be queued.';
+  case 'unsupported_url':
+    return 'No configured source recognises that link. Use a link the server supports, or search and queue by source + track_id.';
+  case 'idempotency_in_progress':
+    return 'The previous identical request is still being processed; do not send it again.';
+  case 'source_error':
+    return 'The upstream music source failed; try again later or with another source.';
+  case 'invalid_request':
+    return 'The server rejected the request; check the inputs.';
+  case 'timeout':
+    return 'The MusicGo server did not answer within the tool time limit. Do not retry in a loop; report that the music service is slow.';
+  case 'network':
+    return 'The MusicGo server could not be reached. Report that the music service is unavailable; do not retry in a loop.';
+  case 'bad_response':
+    return 'The MusicGo server returned data this plugin could not read. Report the problem rather than guessing the state.';
+  default:
+    return undefined;
   }
 };
 

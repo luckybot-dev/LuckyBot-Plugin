@@ -119,7 +119,7 @@ export const describeMusicGoConfig = (config: ResolvedMusicGoConfig): Record<str
   timeout_ms: config.timeoutMs,
   search_timeout_ms: config.searchTimeoutMs,
   chat_rooms: Object.keys(config.chatRooms).length,
-  default_room_id: config.defaultRoomId === undefined ? null : config.defaultRoomId,
+  default_room_id: config.defaultRoomId ?? null,
   binding_provider: config.bindingProvider,
   room_cache_ttl_seconds: config.roomCacheTtlMs / 1_000,
   search_source: config.searchSource ?? null,

@@ -260,8 +260,7 @@ const parseRoomSnapshot = (value: unknown): RoomSnapshot => {
       ? record.djs.flatMap(item =>
           isRecord(item) && typeof item.user_id === 'string' && typeof item.until === 'string'
             ? [{ user_id: item.user_id, until: item.until, max_pending: optionalNumber(item.max_pending) ?? 0 }]
-            : [],
-        )
+            : [])
       : [],
     queue_version: typeof record.queue_version === 'string' ? record.queue_version : '',
   };
@@ -375,7 +374,7 @@ export const createMusicGoClient = (options: MusicGoClientOptions): MusicGoClien
   const getMe = async (): Promise<Me> => {
     const cached = meCache;
     if (cached && cached.expiresAt > now()) return cached.value;
-    if (meInFlight) return meInFlight;
+    if (meInFlight) return await meInFlight;
     meInFlight = (async () => {
       try {
         const me = parseMe(await request('GET', '/v1/me'));
@@ -385,7 +384,7 @@ export const createMusicGoClient = (options: MusicGoClientOptions): MusicGoClien
         meInFlight = undefined;
       }
     })();
-    return meInFlight;
+    return await meInFlight;
   };
 
   const listRooms = async (): Promise<RoomSummary[]> => {
@@ -423,8 +422,7 @@ export const createMusicGoClient = (options: MusicGoClientOptions): MusicGoClien
   const listSources = async (): Promise<string[]> => {
     const body = asRecord(await request('GET', '/v1/sources'), 'sources response');
     return asArray(body.sources, 'sources').flatMap(item =>
-      isRecord(item) && typeof item.id === 'string' && item.id !== '' ? [item.id] : [],
-    );
+      isRecord(item) && typeof item.id === 'string' && item.id !== '' ? [item.id] : []);
   };
 
   const searchTracks = async (source: string, query: string, limit: number): Promise<Track[]> => {
