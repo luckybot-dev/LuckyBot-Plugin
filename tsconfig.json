@@ -4,6 +4,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "lib": ["ES2023"],
+    "types": ["node", "prebuilt-tdlib"],
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,

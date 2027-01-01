@@ -56,6 +56,8 @@ export interface PluginToolResult {
  * inline, exactly as without this field.
  */
 export interface PluginToolBackground {
+  /** Suppress arguments in background task descriptions for sensitive tools. */
+  hideArguments?: boolean;
   afterMs: number;
   timeoutMs: number;
 }
@@ -79,8 +81,33 @@ export interface PluginSceneDefinition {
   idleTimeoutMs?: number;
 }
 
+// Granted only to a specific plugin in a specific chat. An attachment reader
+// accepts no chat id, URL, local path, platform resource key or client.
+export class AttachmentError extends Error {
+  constructor(readonly code: 'size_limit' | 'start_outside') {
+    super(code === 'size_limit' ? 'Attachment too large' : 'Start outside attachment');
+  }
+}
+
+export interface AttachmentOptions {
+  startSec?: number;
+  kind: 'video';
+  maxBytes: number;
+  signal: AbortSignal;
+}
+
+export type OpenAttachment = (messageId: string, options: AttachmentOptions) => Promise<{
+  stream: import('node:stream').Readable;
+  mimeType: string;
+  duration?: number;
+}>;
+
+export interface ChatCapabilities {
+  media: { openAttachment?: OpenAttachment };
+}
+
 export interface PluginExtensionPoints {
-  tools?: PluginTool[] | ((chatId: string, chatPluginConfig?: unknown) => PluginTool[] | undefined);
+  tools?: PluginTool[] | ((chatId: string, chatPluginConfig?: unknown, capabilities?: ChatCapabilities) => PluginTool[] | undefined);
   memoryBackend?: unknown;
   mediaResolvers?: unknown[];
   httpRoutes?: HttpRoute[];
@@ -149,6 +176,8 @@ export interface PluginCapabilities {
   };
 
   log: PluginLogger;
+
+  redactModelText?(text: string): string;
 
   media: {
     send(chatId: string, media: { kind: 'image' | 'audio'; [key: string]: unknown }): Promise<void>;
